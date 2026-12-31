@@ -1,7 +1,45 @@
 'use client'
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { io, Socket } from "socket.io-client"
+
 
 export default function Home() {
+
+const socketRef = useRef<Socket | null>(null);
+
+const [roomId, setRoomId] = useState<string | null>(null);
+useEffect(() => {
+  const searchParams = new URLSearchParams(window.location.search);
+  const roomurl = searchParams.get("room");
+  const id = roomurl || crypto.randomUUID();
+setRoomId(id);
+window.history.replaceState(null, '', `?room=${id}`);  // id, not roomId
+}, []);
+  
+useEffect(() => {
+  if (!roomId) return;
+  const socket = io("http://localhost:7000");
+  socketRef.current = socket;
+
+  socket.emit("join", { roomId });
+
+  socket.on("history", (history) => {
+    historystack.current = history;
+    redrawCanvas();
+  });
+
+  socket.on("stroke", (stroke) => {
+    historystack.current.push(stroke);
+    redrawCanvas();
+  });
+
+  return () => {
+    socket.disconnect();
+    socketRef.current = null;
+  };
+}, [roomId]);
+
+    
 
   type Point = {
     x: number;
@@ -15,6 +53,7 @@ export default function Home() {
   const historystack = useRef<HistoryItem[]>([]);
 
   const redostack = useRef<HistoryItem[]>([]);
+
 
   const redrawCanvas = () => {
     const canvas = canvasref.current;
@@ -30,6 +69,8 @@ export default function Home() {
       if (item.tool === 'pen') {
         ctx.strokeStyle = 'black';
         ctx.lineWidth = 2;
+
+
         ctx.beginPath();
         item.points.forEach((point, index) => {
           if (index === 0) {
@@ -53,12 +94,12 @@ export default function Home() {
 
 
   const undo = () => {
-    
 
     // Remove the last action from the history stack
     console.log(historystack.current);
     redostack.current.push(historystack.current[historystack.current.length - 1]);
     historystack.current.pop();
+    socketRef.current?.emit("history", { roomId, history: historystack.current });
     redrawCanvas();
   };
   const redo = () => {
@@ -69,12 +110,12 @@ export default function Home() {
 
     // Add the action back to the history stack
     historystack.current.push(item);
-
+    socketRef.current?.emit("history", { roomId, history: historystack.current });
     // Redraw the canvas
     redrawCanvas();
   };
 
-  
+
 
   const clear = () => {
     const canvas = canvasref.current;
@@ -85,6 +126,8 @@ export default function Home() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     historystack.current = [];
+    redostack.current = [];
+    socketRef.current?.emit("history", { roomId, history: historystack.current });
   };
 
 
@@ -109,7 +152,7 @@ export default function Home() {
   const snapshot = useRef<ImageData | null>(null);
 
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement, MouseEvent>) => {
-    
+
     mousetrack.current.isUp = false;
     mousetrack.current.isMoving = false;
 
@@ -130,7 +173,7 @@ export default function Home() {
       tool: activeTool.current,
       points: [{ x: startX.current, y: startY.current }]
     });
-    
+
   };
 
   const handleMouseUp = () => {
@@ -140,6 +183,8 @@ export default function Home() {
     mousetrack.current.isMoving = false;
     // Reset snapshot 
     snapshot.current = null;
+    socketRef.current?.emit("history", historystack.current);
+    socketRef.current?.emit('stroke', { roomId , stroke: historystack.current[historystack.current.length - 1] });
 
   };
 
@@ -170,6 +215,7 @@ export default function Home() {
         lastx.current = e.nativeEvent.offsetX;
         lasty.current = e.nativeEvent.offsetY;
         historystack.current[historystack.current.length - 1].points.push({ x: lastx.current, y: lasty.current });
+        socketRef.current?.emit("history", historystack.current);
       }
     }
 
@@ -185,6 +231,7 @@ export default function Home() {
         lastx.current = e.nativeEvent.offsetX;
         lasty.current = e.nativeEvent.offsetY;
         historystack.current[historystack.current.length - 1].points.push({ x: lastx.current, y: lasty.current });
+        socketRef.current?.emit("history", historystack.current);
       }
     }
 
@@ -201,6 +248,7 @@ export default function Home() {
       ctx.strokeStyle = 'black';
       ctx.lineWidth = 2;
       ctx.strokeRect(startX.current, startY.current, width, height);
+      socketRef.current?.emit("history", historystack.current);
       historystack.current[historystack.current.length - 1].points[1] = { x: currentX, y: currentY };
 
     }
@@ -208,57 +256,100 @@ export default function Home() {
 
 
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-neutral-200">
-      <div className="h-9/10 w-9/10 bg-white rounded-2xl shadow-xl border border-neutral-300">
+    <div className="min-h-screen w-screen bg-[#f1f1ef] p-4 sm:p-7">
+      <div className="mx-auto flex h-[calc(100vh-2rem)] max-w-[1600px] flex-col overflow-hidden rounded-2xl border border-[#deded9] bg-white shadow-sm sm:h-[calc(100vh-3.5rem)]">
 
-        <div id="menu" className="w-full h-1/10 space-x-4 p-4 m-auto mt-4 bg-blue-200 rounded-t-xl border-b border-neutral-300">
-          <button
-            onClick={() => { activeTool.current = 'pen'; }}
-            className="bg-blue-500 focus:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-          >
-            Pen
-          </button>
-          <button
-            onClick={() => { activeTool.current = 'eraser'; }}
-            className="bg-blue-500 focus:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-          >
-            Eraser
-          </button>
-          <button
-            onClick={() => { activeTool.current = 'rectangle'; }}
-            className="bg-blue-500 focus:bg-blue-700 text-white font-bold py-2 px-4 rounded"
-          >
-            Rectangle
-          </button>
-          <button 
-          onClick={undo}
-          className="bg-blue-500 focus:bg-blue-700 text-white font-bold py-2 px-4 rounded">
-            Undo
-          </button>
-          <button 
-          onClick={redo}
-          className="bg-blue-500 focus:bg-blue-700 text-white font-bold py-2 px-4 rounded">
-            Redo
-          </button>
-          <button
-            onClick={clear}
-            className="bg-blue-500 focus:bg-blue-700 text-white font-bold py-2 px-4 rounded">
-            clear
-          </button>
+        <div className="flex items-center justify-between border-b border-[#e8e8e4] px-6 py-5">
+          <h1 className="text-base font-semibold tracking-tight text-[#252525]">
+            Drawing board
+          </h1>
 
+          <span className="text-xs text-[#888882]">
+            Untitled
+          </span>
         </div>
-        <div className="w-full h-8/10 p-4 m-auto mt-6 flex items-center justify-center bg-neutral-100 rounded-xl border border-neutral-200">
-          <canvas
-            id="canvas"
-            width={1300}
-            height={400}
-            className="bg-white w-[1300px] h-[400px] rounded-lg border border-neutral-200 shadow-inner"
-            ref={canvasref}
-            onMouseDown={handleMouseDown}
-            onMouseUp={handleMouseUp}
-            onMouseMove={handleMouseMove}
-          ></canvas>
 
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8e8e4] bg-[#fafaf9] px-5 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => { activeTool.current = 'pen'; }}
+              className="rounded-lg border border-[#292929] bg-[#292929] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#444444] focus:outline-none focus:ring-2 focus:ring-[#a3a3a3] focus:ring-offset-2"
+            >
+              Pen
+            </button>
+
+            <button
+              onClick={() => { activeTool.current = 'eraser'; }}
+              className="rounded-lg border border-[#deded9] bg-white px-4 py-2 text-sm font-medium text-[#454540] transition-colors hover:border-[#bdbdb6] hover:bg-[#f3f3f0] focus:outline-none focus:ring-2 focus:ring-[#c5c5bf] focus:ring-offset-2"
+            >
+              Eraser
+            </button>
+
+            <button
+              onClick={() => { activeTool.current = 'rectangle'; }}
+              className="rounded-lg border border-[#deded9] bg-white px-4 py-2 text-sm font-medium text-[#454540] transition-colors hover:border-[#bdbdb6] hover:bg-[#f3f3f0] focus:outline-none focus:ring-2 focus:ring-[#c5c5bf] focus:ring-offset-2"
+            >
+              Rectangle
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="mr-1 hidden h-5 w-px bg-[#e1e1dc] sm:block"></div>
+
+            <button
+              onClick={undo}
+              className="rounded-lg border border-[#deded9] bg-white px-3.5 py-2 text-sm font-medium text-[#454540] transition-colors hover:bg-[#f3f3f0] focus:outline-none focus:ring-2 focus:ring-[#c5c5bf] focus:ring-offset-2"
+            >
+              Undo
+            </button>
+
+            <button
+              onClick={redo}
+              className="rounded-lg border border-[#deded9] bg-white px-3.5 py-2 text-sm font-medium text-[#454540] transition-colors hover:bg-[#f3f3f0] focus:outline-none focus:ring-2 focus:ring-[#c5c5bf] focus:ring-offset-2"
+            >
+              Redo
+            </button>
+
+            <button
+              onClick={clear}
+              className="rounded-lg border border-[#e5ceca] bg-white px-3.5 py-2 text-sm font-medium text-[#a14d43] transition-colors hover:border-[#d7b4ae] hover:bg-[#fbf4f2] focus:outline-none focus:ring-2 focus:ring-[#e5ceca] focus:ring-offset-2"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col bg-[#f7f7f5] p-4 sm:p-6">
+          <div className="mb-3 flex items-center justify-between px-1">
+            <p className="text-sm font-medium text-[#454540]">
+              Canvas
+            </p>
+            <p className="text-xs text-[#888882]">
+              1300 × 400
+            </p>
+          </div>
+
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto rounded-xl border border-[#e2e2dd] bg-white p-3">
+            <canvas
+              id="canvas"
+              width={1300}
+              height={400}
+              className="h-100 w-325 shrink-0 rounded-lg border border-[#eeeeea] bg-white"
+              ref={canvasref}
+              onMouseDown={handleMouseDown}
+              onMouseUp={handleMouseUp}
+              onMouseMove={handleMouseMove}
+            ></canvas>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 px-1 pt-3">
+            <p className="text-xs text-[#92928c]">
+              Draw something.
+            </p>
+            <p className="text-xs text-[#92928c]">
+              Select a tool to begin
+            </p>
+          </div>
         </div>
       </div>
     </div>
