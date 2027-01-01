@@ -5,41 +5,42 @@ import { io, Socket } from "socket.io-client"
 
 export default function Home() {
 
-const socketRef = useRef<Socket | null>(null);
+  const socketRef = useRef<Socket | null>(null);
 
-const [roomId, setRoomId] = useState<string | null>(null);
-useEffect(() => {
-  const searchParams = new URLSearchParams(window.location.search);
-  const roomurl = searchParams.get("room");
-  const id = roomurl || crypto.randomUUID();
-setRoomId(id);
-window.history.replaceState(null, '', `?room=${id}`);  // id, not roomId
-}, []);
-  
-useEffect(() => {
-  if (!roomId) return;
-  const socket = io("https://whiteboard-backend-tbvl.onrender.com/");
-  socketRef.current = socket;
+  const [roomId, setRoomId] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const roomurl = searchParams.get("room");
+    const id = roomurl || crypto.randomUUID();
+    setRoomId(id);
+    window.history.replaceState(null, '', `?room=${id}`);  // id, not roomId
+  }, []);
 
-  socket.emit("join", { roomId });
+  useEffect(() => {
+    if (!roomId) return;
+    const socket = io("https://whiteboard-backend-tbvl.onrender.com/");
+    socketRef.current = socket;
 
-  socket.on("history", (history) => {
-    historystack.current = history;
-    redrawCanvas();
-  });
+    socket.emit("join", { roomId });
 
-  socket.on("stroke", (stroke) => {
-    historystack.current.push(stroke);
-    redrawCanvas();
-  });
+    socket.on("history", (history) => {
+      historystack.current = history;
+      redrawCanvas();
+    });
 
-  return () => {
-    socket.disconnect();
-    socketRef.current = null;
-  };
-}, [roomId]);
+    socket.on("stroke", (stroke) => {
+      historystack.current.push(stroke);
+      redrawCanvas();
+    });
 
-    
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [roomId]);
+
+
 
   type Point = {
     x: number;
@@ -130,6 +131,15 @@ useEffect(() => {
     socketRef.current?.emit("history", { roomId, history: historystack.current });
   };
 
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy link", err);
+    }
+  };
 
   const canvasref = useRef<HTMLCanvasElement>(null);
 
@@ -183,8 +193,8 @@ useEffect(() => {
     mousetrack.current.isMoving = false;
     // Reset snapshot 
     snapshot.current = null;
-    
-    socketRef.current?.emit('stroke', { roomId , stroke: historystack.current[historystack.current.length - 1] });
+
+    socketRef.current?.emit('stroke', { roomId, stroke: historystack.current[historystack.current.length - 1] });
 
   };
 
@@ -215,7 +225,7 @@ useEffect(() => {
         lastx.current = e.nativeEvent.offsetX;
         lasty.current = e.nativeEvent.offsetY;
         historystack.current[historystack.current.length - 1].points.push({ x: lastx.current, y: lasty.current });
-        
+
       }
     }
 
@@ -264,9 +274,17 @@ useEffect(() => {
             Drawing board
           </h1>
 
-          <span className="text-xs text-[#888882]">
-            Untitled
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-[#888882]">
+              Untitled
+            </span>
+            <button
+              onClick={copyLink}
+              className="rounded-lg border border-[#292929] bg-[#292929] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#444444]"
+            >
+              {copied ? "Copied!" : "Share link"}
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8e8e4] bg-[#fafaf9] px-5 py-3">
@@ -344,7 +362,7 @@ useEffect(() => {
 
           <div className="flex items-center justify-between gap-3 px-1 pt-3">
             <p className="text-xs text-[#92928c]">
-              Draw something.
+              Draw something. Click "Share link" and send it to a friend to draw together.
             </p>
             <p className="text-xs text-[#92928c]">
               Select a tool to begin
