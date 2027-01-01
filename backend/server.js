@@ -25,7 +25,7 @@ const PORT = process.env.PORT || 7000;
 
 const io = new Server(server, {
     cors: {
-        origin: "*",
+        origin: "https://sketchroomio.vercel.app/",
         methods: ["GET", "POST"]
 
     }

@@ -18,7 +18,7 @@ window.history.replaceState(null, '', `?room=${id}`);  // id, not roomId
   
 useEffect(() => {
   if (!roomId) return;
-  const socket = io("http://localhost:7000");
+  const socket = io("https://whiteboard-backend-tbvl.onrender.com/");
   socketRef.current = socket;
 
   socket.emit("join", { roomId });
