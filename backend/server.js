@@ -1,47 +1,45 @@
-/*1. io.on('connection', (socket) => {})
-Fires when a client connects. socket is that specific client's connection.
-
-2. socket.on('event', (data) => {})
-Listen for a message from that client.
-
-3. socket.emit('event', data)
-Send a message to that client only.
-
-4. io.to(roomId).emit('event', data)
-Send a message to everyone in a room.*/
-
-
-
 import http from "http";
-import express from "express";
-import path from "path";
-import cors from "cors";
-import { Server } from "socket.io"
+import { Server } from "socket.io";
 
-const server = http.createServer();
-const app = express();
-app.use(cors());
 const PORT = process.env.PORT || 7000;
 
+
+const server = http.createServer((req, res) => res.end("ok"));
+
+
 const io = new Server(server, {
-    cors: {
-        origin: "https://sketchroomio.vercel.app/",
-        methods: ["GET", "POST"]
-
-    }
+  cors: {
+    origin: ["https://sketchroomio.vercel.app", "http://localhost:3000"],
+  },
 });
+
+// roomId -> array of strokes
 const roomHistory = new Map();
-io.on('connection', (socket) => {
-    console.log(`User connected: ${socket.id}`);
-    socket.on('history', ({ roomId, history }) => {
-        roomHistory.set(roomId, history);
-        socket.to(roomId).emit('history', history);
-    });
-    
+
+// Runs once for every browser tab that connects
+io.on("connection", (socket) => {
+
+  // A user opens a board
+  socket.on("join", ({ roomId }) => {
+    socket.join(roomId); // put them in the room
+    socket.emit("history", roomHistory.get(roomId) || []); // send only them the drawing so far
+  });
+
+  // A user finishes one stroke
+  socket.on("stroke", ({ roomId, stroke }) => {
+    if (!stroke) return;
+    const history = roomHistory.get(roomId) || [];
+    history.push(stroke); // save it
+    roomHistory.set(roomId, history);
+    socket.to(roomId).emit("stroke", stroke); // send to everyone except the sender
+  });
+
+  // Undo, redo or clear: replace the whole drawing
+  socket.on("history", ({ roomId, history }) => {
+    if (!Array.isArray(history)) return;
+    roomHistory.set(roomId, history);
+    socket.to(roomId).emit("history", history);
+  });
 });
 
-server.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-});
-
-
+server.listen(PORT, () => console.log(`Server running on port ${PORT}`));

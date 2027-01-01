@@ -183,7 +183,7 @@ useEffect(() => {
     mousetrack.current.isMoving = false;
     // Reset snapshot 
     snapshot.current = null;
-    socketRef.current?.emit("history", historystack.current);
+    
     socketRef.current?.emit('stroke', { roomId , stroke: historystack.current[historystack.current.length - 1] });
 
   };
@@ -215,7 +215,7 @@ useEffect(() => {
         lastx.current = e.nativeEvent.offsetX;
         lasty.current = e.nativeEvent.offsetY;
         historystack.current[historystack.current.length - 1].points.push({ x: lastx.current, y: lasty.current });
-        socketRef.current?.emit("history", historystack.current);
+        
       }
     }
 
@@ -231,7 +231,7 @@ useEffect(() => {
         lastx.current = e.nativeEvent.offsetX;
         lasty.current = e.nativeEvent.offsetY;
         historystack.current[historystack.current.length - 1].points.push({ x: lastx.current, y: lasty.current });
-        socketRef.current?.emit("history", historystack.current);
+        // socketRef.current?.emit("history", historystack.current);
       }
     }
 
@@ -248,7 +248,7 @@ useEffect(() => {
       ctx.strokeStyle = 'black';
       ctx.lineWidth = 2;
       ctx.strokeRect(startX.current, startY.current, width, height);
-      socketRef.current?.emit("history", historystack.current);
+      // socketRef.current?.emit("history", historystack.current);
       historystack.current[historystack.current.length - 1].points[1] = { x: currentX, y: currentY };
 
     }
